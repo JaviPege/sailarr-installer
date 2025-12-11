@@ -8,128 +8,23 @@
 # ATOMIC FUNCTIONS
 # ========================================
 
+# Get the directory where this script is located
+SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
+
+# Source libraries
+source "$SCRIPT_DIR/setup/lib/setup-common.sh"
+source "$SCRIPT_DIR/setup/lib/setup-docker.sh"
+source "$SCRIPT_DIR/setup/lib/setup-api.sh"
+source "$SCRIPT_DIR/setup/lib/setup-services.sh"
+
 # Check if running as root
-check_root() {
-    if [ "$EUID" -eq 0 ]; then
-        echo "ERROR: Do not run this script with sudo or as root!"
-        echo "The script will request sudo permissions when needed."
-        echo ""
-        echo "Please run: ./setup.sh"
-        exit 1
-    fi
-}
+# Moved to setup/lib/setup-common.sh
 
 # Ask user for input with standard format
-# Usage: ask_user_input "title" "description" "prompt" "default_value" "required" "output_var"
-ask_user_input() {
-    local title="$1"
-    local description="$2"
-    local prompt="$3"
-    local default_value="$4"
-    local required="$5"
-    local output_var="$6"
-
-    if [ -n "$title" ]; then
-        echo "$title"
-        echo "$(printf '%*s' ${#title} '' | tr ' ' '-')"
-    fi
-
-    if [ -n "$description" ]; then
-        echo "$description"
-    fi
-
-    if [ -n "$default_value" ]; then
-        echo "Current default: $default_value"
-    fi
-
-    read -p "$prompt" user_input
-
-    # Apply default if empty
-    user_input="${user_input:-$default_value}"
-
-    # Validate if required
-    if [ "$required" = "true" ]; then
-        while [ -z "$user_input" ]; do
-            echo "ERROR: This field is required!"
-            read -p "$prompt" user_input
-            user_input="${user_input:-$default_value}"
-        done
-    fi
-
-    echo ""
-
-    # Store in output variable
-    eval "$output_var='$user_input'"
-}
+# Moved to setup/lib/setup-common.sh
 
 # Ask user for password (hidden input)
-# Usage: ask_password "prompt" "required" "output_var"
-ask_password() {
-    local prompt="$1"
-    local required="$2"
-    local output_var="$3"
-
-    read -sp "$prompt" user_password
-    echo ""
-
-    # Validate if required
-    if [ "$required" = "true" ]; then
-        while [ -z "$user_password" ]; do
-            echo "ERROR: This field is required!"
-            read -sp "$prompt" user_password
-            echo ""
-        done
-    fi
-
-    # Store in output variable
-    eval "$output_var='$user_password'"
-}
-
-# Check if UID is in conflict and return available UID
-# Usage: new_uid=$(check_uid_conflict "username" "desired_uid")
-check_uid_conflict() {
-    local username="$1"
-    local desired_uid="$2"
-
-    # If user already exists, return its current UID
-    if id "$username" >/dev/null 2>&1; then
-        id -u "$username"
-        return 0
-    fi
-
-    # If UID is available, return it
-    if ! getent passwd "$desired_uid" >/dev/null 2>&1; then
-        echo "$desired_uid"
-        return 0
-    fi
-
-    # UID is in conflict, find available one
-    local available_uid=$(find_available_uid "$desired_uid")
-    echo "$available_uid"
-}
-
-# Check if GID is in conflict and return available GID
-# Usage: new_gid=$(check_gid_conflict "groupname" "desired_gid")
-check_gid_conflict() {
-    local groupname="$1"
-    local desired_gid="$2"
-
-    # If group already exists, return its current GID
-    if getent group "$groupname" >/dev/null 2>&1; then
-        getent group "$groupname" | cut -d: -f3
-        return 0
-    fi
-
-    # If GID is available, return it
-    if ! getent group "$desired_gid" >/dev/null 2>&1; then
-        echo "$desired_gid"
-        return 0
-    fi
-
-    # GID is in conflict, find available one
-    local available_gid=$(find_available_gid "$desired_gid")
-    echo "$available_gid"
-}
+# Moved to setup/lib/setup-common.sh
 
 # Create .env.install configuration file
 create_env_install() {
@@ -183,15 +78,7 @@ DOMAIN_NAME=$USER_DOMAIN
 MEDIACENTER_GID=$MEDIACENTER_GID
 
 # User IDs
-RCLONE_UID=${RCLONE_UID}
-SONARR_UID=${SONARR_UID}
-RADARR_UID=${RADARR_UID}
-RECYCLARR_UID=${RECYCLARR_UID}
-PROWLARR_UID=${PROWLARR_UID}
-OVERSEERR_UID=${OVERSEERR_UID}
-PLEX_UID=${PLEX_UID}
-DECYPHARR_UID=${DECYPHARR_UID}
-AUTOSCAN_UID=${AUTOSCAN_UID}
+# All services run as INSTALL_UID
 
 # =============================================================================
 # CUSTOM PATHS - Default values
@@ -211,136 +98,28 @@ EOF
 }
 
 # Create folder with permissions (atomic, reusable)
-# Usage: create_folder "/path/to/folder" "owner:group" "permissions"
-create_folder() {
-    local folder_path="$1"
-    local owner="${2:-$USER:$USER}"
-    local permissions="${3:-755}"
-
-    sudo mkdir -p "$folder_path"
-    sudo chown "$owner" "$folder_path"
-    sudo chmod "$permissions" "$folder_path"
-}
+# Moved to setup/lib/setup-common.sh
 
 # Set permissions on path (atomic, reusable)
-# Usage: set_permissions "/path" "permissions" "owner:group"
-set_permissions() {
-    local path="$1"
-    local permissions="$2"
-    local owner="$3"
-
-    if [ -n "$permissions" ]; then
-        sudo chmod -R "$permissions" "$path"
-    fi
-
-    if [ -n "$owner" ]; then
-        sudo chown -R "$owner" "$path"
-    fi
-}
+# Moved to setup/lib/setup-common.sh
 
 # Copy file with permissions (atomic, reusable)
-# Usage: copy_file "source" "destination" "owner:group" "permissions"
-copy_file() {
-    local source="$1"
-    local destination="$2"
-    local owner="${3:-}"
-    local permissions="${4:-}"
-
-    sudo cp "$source" "$destination"
-
-    if [ -n "$owner" ]; then
-        sudo chown "$owner" "$destination"
-    fi
-
-    if [ -n "$permissions" ]; then
-        sudo chmod "$permissions" "$destination"
-    fi
-}
+# Moved to setup/lib/setup-common.sh
 
 # Download file from URL with permissions (atomic, reusable)
-# Usage: download_file "url" "destination" "owner:group" "permissions"
-download_file() {
-    local url="$1"
-    local destination="$2"
-    local owner="${3:-}"
-    local permissions="${4:-}"
-
-    local temp_file="/tmp/download-$$-$(basename "$destination")"
-
-    curl -sL "$url" -o "$temp_file"
-    sudo cp "$temp_file" "$destination"
-    rm -f "$temp_file"
-
-    if [ -n "$owner" ]; then
-        sudo chown "$owner" "$destination"
-    fi
-
-    if [ -n "$permissions" ]; then
-        sudo chmod "$permissions" "$destination"
-    fi
-}
+# Moved to setup/lib/setup-common.sh
 
 # Create file from content with permissions (atomic, reusable)
-# Usage: create_file_from_content "destination" "content" "owner:group" "permissions"
-create_file_from_content() {
-    local destination="$1"
-    local content="$2"
-    local owner="${3:-}"
-    local permissions="${4:-}"
-
-    echo "$content" | sudo tee "$destination" > /dev/null
-
-    if [ -n "$owner" ]; then
-        sudo chown "$owner" "$destination"
-    fi
-
-    if [ -n "$permissions" ]; then
-        sudo chmod "$permissions" "$destination"
-    fi
-}
+# Moved to setup/lib/setup-common.sh
 
 # Run docker compose up with validation (atomic, reusable)
-# Usage: run_docker_compose_up "/path/to/docker/dir"
-# Returns: 0 if success, 1 if failed
-run_docker_compose_up() {
-    local compose_dir="$1"
-
-    cd "$compose_dir" || return 1
-    ./up.sh
-    local exit_code=$?
-
-    if [ $exit_code -ne 0 ]; then
-        log_error "Docker Compose failed to start services (exit code: $exit_code)" >&2
-        return 1
-    fi
-
-    return 0
-}
+# Moved to setup/lib/setup-docker.sh
 
 # Validate that ONE docker service is running (atomic, call N times)
-# Usage: validate_docker_service "service_name"
-# Returns: 0 if running, 1 if not running
-validate_docker_service() {
-    local service_name="$1"
-
-    if docker ps --format "{{.Names}}" | grep -q "^${service_name}$"; then
-        return 0
-    else
-        return 1
-    fi
-}
+# Moved to setup/lib/setup-docker.sh
 
 # Get docker container health status (atomic, call N times)
-# Usage: get_docker_health_status "container_name" "output_var"
-get_docker_health_status() {
-    local container_name="$1"
-    local output_var="$2"
-    local status
-
-    status=$(docker inspect -f '{{.State.Health.Status}}' "$container_name" 2>/dev/null || echo "none")
-
-    eval "$output_var='$status'"
-}
+# Moved to setup/lib/setup-docker.sh
 
 # Wait for HTTP service to be ready (atomic, call N times)
 # Usage: wait_for_http_service "service_name" "url" "max_attempts" "sleep_seconds"
@@ -367,29 +146,7 @@ wait_for_http_service() {
 }
 
 # Wait for docker container to be healthy (atomic, call N times)
-# Usage: wait_for_docker_health "container_name" "max_attempts" "sleep_seconds"
-# Returns: 0 if healthy, 1 if timeout
-wait_for_docker_health() {
-    local container_name="$1"
-    local max_attempts="${2:-60}"
-    local sleep_seconds="${3:-2}"
-    local attempt=1
-    local status
-
-    echo -n "Waiting for $container_name to be ready"
-    while [ $attempt -le $max_attempts ]; do
-        status=$(docker inspect -f '{{.State.Health.Status}}' "$container_name" 2>/dev/null || echo "none")
-        if [ "$status" = "healthy" ]; then
-            echo " ✓"
-            return 0
-        fi
-        echo -n "."
-        sleep $sleep_seconds
-        attempt=$((attempt + 1))
-    done
-    echo " ✗ (timeout)"
-    return 1
-}
+# Moved to setup/lib/setup-docker.sh
 
 # Generic GET request with API key (atomic, reusable)
 # Usage: api_get_request "url" "api_key" "output_var"
@@ -599,13 +356,7 @@ run_recyclarr_sync() {
 }
 
 # Append content to file (atomic, reusable)
-# Usage: append_to_file "file_path" "content"
-append_to_file() {
-    local file_path="$1"
-    local content="$2"
-
-    echo "$content" >> "$file_path"
-}
+# Moved to setup/lib/setup-common.sh
 
 # Show installation summary
 show_installation_summary() {
@@ -630,26 +381,13 @@ show_installation_summary() {
         echo "Plex claim token:      (skipped - configure later)"
     fi
     echo ""
-    echo "USERS TO BE CREATED"
-    echo "-------------------"
-    echo "  - rclone (UID: ${RCLONE_UID})"
-    echo "  - sonarr (UID: ${SONARR_UID})"
-    echo "  - radarr (UID: ${RADARR_UID})"
-    echo "  - recyclarr (UID: ${RECYCLARR_UID})"
-    echo "  - prowlarr (UID: ${PROWLARR_UID})"
-    echo "  - overseerr (UID: ${OVERSEERR_UID})"
-    echo "  - plex (UID: ${PLEX_UID})"
-    echo "  - decypharr (UID: ${DECYPHARR_UID})"
-    echo "  - autoscan (UID: ${AUTOSCAN_UID})"
-    echo "  - pinchflat (UID: ${PINCHFLAT_UID})"
-    echo ""
-    echo "GROUP TO BE CREATED"
+    echo "GROUP TO BE USED"
     echo "-------------------"
     echo "  - mediacenter (GID: ${MEDIACENTER_GID})"
     echo ""
     echo "DIRECTORIES TO BE CREATED"
     echo "-------------------------"
-    echo "  - ${ROOT_DIR}/config/{sonarr,radarr,recyclarr,prowlarr,overseerr,plex,autoscan,zilean,decypharr}-config"
+    echo "  - ${ROOT_DIR}/config/{sonarr,bazarr,radarr,recyclarr,prowlarr,seerr,plex,autoscan,zilean,decypharr,homarr}-config"
     echo "  - ${ROOT_DIR}/data/symlinks/{radarr,sonarr}"
     echo "  - ${ROOT_DIR}/data/realdebrid-zurg"
     echo "  - ${ROOT_DIR}/data/media/{movies,tv}"
@@ -660,7 +398,6 @@ show_installation_summary() {
     echo "  - Configure Zurg with Real-Debrid token"
     echo "  - Configure Decypharr with Real-Debrid token"
     echo "  - Set permissions (775/664)"
-    echo "  - Add current user ($USER) to mediacenter group"
     echo ""
     echo "========================================="
 }
@@ -696,121 +433,16 @@ check_existing_config() {
 # ========================================
 
 # Setup core users (atomic composition)
-# Creates all users required for core system functionality
-setup_core_users() {
-    log_section "Setting up Core System Users"
+# No longer creates users, just sets variables
+# Setup core users (atomic composition)
+# DEPRECATED: Logic moved to main script
+# setup_core_users() { ... }
 
-    # CORE users only: rclone, radarr, sonarr, prowlarr, decypharr, zilean, zurg
-    create_system_user "rclone" "$RCLONE_UID" "$MEDIACENTER_GID" "Rclone"
-    create_system_user "radarr" "$RADARR_UID" "$MEDIACENTER_GID" "Radarr"
-    create_system_user "sonarr" "$SONARR_UID" "$MEDIACENTER_GID" "Sonarr"
-    create_system_user "prowlarr" "$PROWLARR_UID" "$MEDIACENTER_GID" "Prowlarr"
-    create_system_user "decypharr" "$DECYPHARR_UID" "$MEDIACENTER_GID" "Decypharr"
-    create_system_user "zilean" "$ZILEAN_UID" "$MEDIACENTER_GID" "Zilean"
-    create_system_user "zurg" "$ZURG_UID" "$MEDIACENTER_GID" "Zurg"
+# setup_core_directories() { ... } # DEPRECATED: Logic moved to main script
 
-    log_success "Core users created successfully"
-}
+# setup_core_permissions() { ... } # DEPRECATED: Logic moved to main script
 
-# Setup core directories (atomic composition)
-# Creates all directories required for core system functionality
-setup_core_directories() {
-    log_section "Creating Core System Directories"
-
-    # Config directories for CORE services
-    create_folder "${ROOT_DIR}/config/radarr-config" "$INSTALL_UID:mediacenter" "775"
-    create_folder "${ROOT_DIR}/config/sonarr-config" "$INSTALL_UID:mediacenter" "775"
-    create_folder "${ROOT_DIR}/config/prowlarr-config" "$INSTALL_UID:mediacenter" "775"
-    create_folder "${ROOT_DIR}/config/decypharr-config" "$INSTALL_UID:mediacenter" "775"
-    create_folder "${ROOT_DIR}/config/zilean-config" "$INSTALL_UID:mediacenter" "775"
-
-    # Data directories for CORE services
-    create_folder "${ROOT_DIR}/data/symlinks/radarr" "$INSTALL_UID:mediacenter" "775"
-    create_folder "${ROOT_DIR}/data/symlinks/sonarr" "$INSTALL_UID:mediacenter" "775"
-    create_folder "${ROOT_DIR}/data/realdebrid-zurg" "$INSTALL_UID:mediacenter" "775"
-    create_folder "${ROOT_DIR}/data/media/movies" "$INSTALL_UID:mediacenter" "775"
-    create_folder "${ROOT_DIR}/data/media/tv" "$INSTALL_UID:mediacenter" "775"
-
-    log_success "Core directories created successfully"
-}
-
-# Setup core permissions (atomic composition)
-# Sets permissions for all core system directories
-setup_core_permissions() {
-    log_section "Setting Core System Permissions"
-
-    # Base permissions
-    set_permissions "${ROOT_DIR}/data/" "a=,a+rX,u+w,g+w" "$INSTALL_UID:mediacenter"
-    set_permissions "${ROOT_DIR}/config/" "a=,a+rX,u+w,g+w" "$INSTALL_UID:mediacenter"
-
-    # CORE service permissions
-    set_permissions "${ROOT_DIR}/config/radarr-config" "" "radarr:mediacenter"
-    set_permissions "${ROOT_DIR}/config/sonarr-config" "" "sonarr:mediacenter"
-    set_permissions "${ROOT_DIR}/config/prowlarr-config" "" "prowlarr:mediacenter"
-    set_permissions "${ROOT_DIR}/config/decypharr-config" "" "decypharr:mediacenter"
-
-    log_success "Core permissions set successfully"
-}
-
-# Setup core files (atomic composition)
-# Copies/creates all configuration files required for core system
-setup_core_files() {
-    log_section "Setting up Core System Files"
-
-    # Copy rclone.conf (ALWAYS needed)
-    log_operation "COPY" "rclone.conf to ${ROOT_DIR}/"
-
-    # Verify source is a file
-    if [ ! -f "$SCRIPT_DIR/config/rclone.conf" ]; then
-        log_error "Source rclone.conf is not a file: $SCRIPT_DIR/config/rclone.conf"
-        exit 1
-    fi
-
-    # Remove destination if it's a directory
-    if [ -d "${ROOT_DIR}/rclone.conf" ]; then
-        log_warning "rclone.conf exists as directory, removing..."
-        sudo rm -rf "${ROOT_DIR}/rclone.conf"
-    fi
-
-    copy_file "$SCRIPT_DIR/config/rclone.conf" "${ROOT_DIR}/rclone.conf" "$INSTALL_UID:mediacenter"
-    echo "✓ rclone.conf copied to ${ROOT_DIR}/"
-
-    # Configure Zurg with Real-Debrid token
-    echo ""
-    echo "Configuring Zurg with Real-Debrid token..."
-
-    ZURG_CONFIG_CONTENT="token: ${REALDEBRID_TOKEN}
-zurg: v1
-concurrent_workers: 100
-check_for_changes_every_secs: 10
-retain_folder_name_extension: true
-retain_rd_torrent_name: true
-on_library_update: |
-  echo 'Done'
-network_buffer_size: 3145728
-repair_from_mount_logs: true
-auto_repair_enabled: true"
-
-    create_file_from_content "${ROOT_DIR}/data/realdebrid-zurg/config.yml" "$ZURG_CONFIG_CONTENT" "$INSTALL_UID:mediacenter"
-    echo "✓ Zurg configuration created"
-
-    # Configure Decypharr with Real-Debrid token
-    echo ""
-    echo "Configuring Decypharr with Real-Debrid token..."
-
-    DECYPHARR_CONFIG_CONTENT="[general]
-realdebrid_api_key = \"${REALDEBRID_TOKEN}\"
-download_path = \"/data/torrents\"
-enable_downloads = true
-enable_repair_worker = true
-[logging]
-level = \"info\""
-
-    create_file_from_content "${ROOT_DIR}/config/decypharr-config/config.toml" "$DECYPHARR_CONFIG_CONTENT" "$INSTALL_UID:mediacenter"
-    echo "✓ Decypharr configuration created"
-
-    log_success "Core files configured successfully"
-}
+# setup_core_files() { ... } # DEPRECATED: Logic moved to main script
 
 # Start core services (atomic composition)
 # Starts all Docker containers required for core system
@@ -823,7 +455,7 @@ start_core_services() {
     # Start CORE services only
     docker compose up -d \
         zurg rclone decypharr \
-        radarr sonarr prowlarr \
+        radarr sonarr bazarr prowlarr \
         zilean zilean-postgres
 
     log_success "Core services started successfully"
@@ -840,6 +472,7 @@ configure_core_services() {
 
     wait_for_http_service "Radarr" "http://localhost:${RADARR_PORT}" 60 2
     wait_for_http_service "Sonarr" "http://localhost:${SONARR_PORT}" 60 2
+    wait_for_http_service "Bazarr" "http://localhost:${BAZARR_PORT}" 60 2
     wait_for_http_service "Prowlarr" "http://localhost:${PROWLARR_PORT}" 60 2
     wait_for_http_service "Decypharr" "http://localhost:${DECYPHARR_PORT}" 60 2
 
@@ -1003,7 +636,7 @@ SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
 # Load setup libraries
 LIB_DIR="${SCRIPT_DIR}/setup/lib"
 source "${LIB_DIR}/setup-common.sh"
-source "${LIB_DIR}/setup-users.sh"
+source "${LIB_DIR}/setup-docker.sh"
 source "${LIB_DIR}/setup-api.sh"
 source "${LIB_DIR}/setup-services.sh"
 
@@ -1062,6 +695,7 @@ This is required for Zurg and Decypharr to work." \
         "true" \
         "REALDEBRID_TOKEN"
 
+    # Ask for Plex claim token (optional)
     # Ask for Plex claim token (optional)
     ask_user_input \
         "Plex Claim Token (Optional)" \
@@ -1132,44 +766,13 @@ If disabled, services will be accessible via their direct ports." \
             "USER_DOMAIN"
     fi
 
-    # Check and auto-fix UID/GID conflicts
-    echo "Checking for UID/GID conflicts..."
-    echo ""
-
-    # Check GID for mediacenter group
-    ORIGINAL_GID=$MEDIACENTER_GID
-    MEDIACENTER_GID=$(check_gid_conflict "mediacenter" "$MEDIACENTER_GID")
-    if [ "$MEDIACENTER_GID" != "$ORIGINAL_GID" ]; then
-        echo "  → Assigned GID $MEDIACENTER_GID for mediacenter group (was $ORIGINAL_GID, in use)"
-    fi
-
-    # Check UIDs for all users
-    declare -A USERS=(
-        ["RCLONE_UID"]="rclone"
-        ["SONARR_UID"]="sonarr"
-        ["RADARR_UID"]="radarr"
-        ["RECYCLARR_UID"]="recyclarr"
-        ["PROWLARR_UID"]="prowlarr"
-        ["OVERSEERR_UID"]="overseerr"
-        ["PLEX_UID"]="plex"
-        ["DECYPHARR_UID"]="decypharr"
-        ["AUTOSCAN_UID"]="autoscan"
-    )
-
-    for var_name in "${!USERS[@]}"; do
-        username="${USERS[$var_name]}"
-        uid_value="${!var_name}"
-
-        new_uid=$(check_uid_conflict "$username" "$uid_value")
-
-        if [ "$new_uid" != "$uid_value" ]; then
-            echo "  → Assigned UID $new_uid for $username (was $uid_value, in use)"
-            eval "$var_name=$new_uid"
-        fi
-    done
-
-    echo ""
-    echo "No UID/GID conflicts detected. Using defaults."
+    # Use current user UID and docker GID
+    INSTALL_UID=$(id -u)
+    MEDIACENTER_GID=$(get_docker_gid)
+    
+    echo "Using system configuration:"
+    echo "  - UID: $INSTALL_UID (current user)"
+    echo "  - GID: $MEDIACENTER_GID (docker group)"
     echo ""
 
     # Create .env.install with all configuration
@@ -1214,16 +817,18 @@ if [ ! -d "${ROOT_DIR}" ]; then
     sudo chown $USER:$USER "${ROOT_DIR}"
 fi
 
-# Create users and groups using library function
-setup_mediacenter_users $INSTALL_UID $MEDIACENTER_GID
+# Define INSTALL_UID and MEDIACENTER_GID
+INSTALL_UID=$(id -u)
+MEDIACENTER_GID=$(get_docker_gid)
 
-# Set base directory permissions
-sudo chown -R $INSTALL_UID:mediacenter "${ROOT_DIR}"
-sudo chmod 775 "${ROOT_DIR}"
+log_info "Using UID: $INSTALL_UID and GID: $MEDIACENTER_GID"
+
+# Set base directory permissions (using current user)
+chmod 775 "${ROOT_DIR}"
 log_success "Base directory permissions set"
 
-# Add current user to mediacenter group
-add_user_to_group $USER mediacenter
+# Add current user to docker group if not already (optional, usually already is)
+# add_user_to_group $USER docker
 
 # Create directories
 echo ""
@@ -1231,15 +836,17 @@ echo "Creating directory structure..."
 
 # Config directories for each service
 create_folder "${ROOT_DIR}/config/sonarr-config" "$INSTALL_UID:mediacenter" "775"
+create_folder "${ROOT_DIR}/config/bazarr-config" "$INSTALL_UID:mediacenter" "775"
 create_folder "${ROOT_DIR}/config/radarr-config" "$INSTALL_UID:mediacenter" "775"
 create_folder "${ROOT_DIR}/config/recyclarr-config" "$INSTALL_UID:mediacenter" "775"
 create_folder "${ROOT_DIR}/config/prowlarr-config" "$INSTALL_UID:mediacenter" "775"
-create_folder "${ROOT_DIR}/config/overseerr-config" "$INSTALL_UID:mediacenter" "775"
+create_folder "${ROOT_DIR}/config/seerr-config" "$INSTALL_UID:mediacenter" "775"
 create_folder "${ROOT_DIR}/config/plex-config" "$INSTALL_UID:mediacenter" "775"
 create_folder "${ROOT_DIR}/config/autoscan-config" "$INSTALL_UID:mediacenter" "775"
 create_folder "${ROOT_DIR}/config/zilean-config" "$INSTALL_UID:mediacenter" "775"
 create_folder "${ROOT_DIR}/config/decypharr-config" "$INSTALL_UID:mediacenter" "775"
 create_folder "${ROOT_DIR}/config/pinchflat-config" "$INSTALL_UID:mediacenter" "775"
+create_folder "${ROOT_DIR}/config/homarr-config" "$INSTALL_UID:mediacenter" "775"
 
 # Data directories
 create_folder "${ROOT_DIR}/data/symlinks/radarr" "$INSTALL_UID:mediacenter" "775"
@@ -1247,6 +854,7 @@ create_folder "${ROOT_DIR}/data/symlinks/sonarr" "$INSTALL_UID:mediacenter" "775
 create_folder "${ROOT_DIR}/data/realdebrid-zurg" "$INSTALL_UID:mediacenter" "775"
 create_folder "${ROOT_DIR}/data/media/movies" "$INSTALL_UID:mediacenter" "775"
 create_folder "${ROOT_DIR}/data/media/tv" "$INSTALL_UID:mediacenter" "775"
+create_folder "${ROOT_DIR}/data/transcode" "$INSTALL_UID:mediacenter" "775"
 
 echo "✓ Directory structure created"
 
@@ -1256,15 +864,6 @@ echo "Setting permissions..."
 
 set_permissions "${ROOT_DIR}/data/" "a=,a+rX,u+w,g+w" "$INSTALL_UID:mediacenter"
 set_permissions "${ROOT_DIR}/config/" "a=,a+rX,u+w,g+w" "$INSTALL_UID:mediacenter"
-set_permissions "${ROOT_DIR}/config/sonarr-config" "" "sonarr:mediacenter"
-set_permissions "${ROOT_DIR}/config/radarr-config" "" "radarr:mediacenter"
-set_permissions "${ROOT_DIR}/config/recyclarr-config" "" "recyclarr:mediacenter"
-set_permissions "${ROOT_DIR}/config/prowlarr-config" "" "prowlarr:mediacenter"
-set_permissions "${ROOT_DIR}/config/overseerr-config" "" "overseerr:mediacenter"
-set_permissions "${ROOT_DIR}/config/plex-config" "" "plex:mediacenter"
-set_permissions "${ROOT_DIR}/config/decypharr-config" "" "decypharr:mediacenter"
-set_permissions "${ROOT_DIR}/config/autoscan-config" "" "autoscan:mediacenter"
-set_permissions "${ROOT_DIR}/config/pinchflat-config" "" "pinchflat:mediacenter"
 
 echo "✓ Permissions set"
 
@@ -1273,8 +872,7 @@ if [ "$ROOT_DIR" != "$SCRIPT_DIR" ]; then
     echo ""
     echo "Copying docker configuration to installation directory..."
     log_operation "COPY" "docker directory to ${ROOT_DIR}/docker"
-    sudo cp -r "$SCRIPT_DIR/docker" "${ROOT_DIR}/"
-    sudo chown -R $INSTALL_UID:mediacenter "${ROOT_DIR}/docker"
+    cp -r "$SCRIPT_DIR/docker" "${ROOT_DIR}/"
     echo "✓ Docker configuration copied to ${ROOT_DIR}/docker"
 
     # Copy recyclarr configuration
@@ -1297,10 +895,10 @@ fi
 # Remove destination if it's a directory
 if [ -d "${ROOT_DIR}/rclone.conf" ]; then
     log_warning "Destination rclone.conf is a directory, removing it"
-    sudo rm -rf "${ROOT_DIR}/rclone.conf"
+    rm -rf "${ROOT_DIR}/rclone.conf"
 fi
 
-copy_file "$SCRIPT_DIR/config/rclone.conf" "${ROOT_DIR}/rclone.conf" "rclone:mediacenter"
+copy_file "$SCRIPT_DIR/config/rclone.conf" "${ROOT_DIR}/rclone.conf" "$INSTALL_UID:mediacenter"
 
 # Verify it was copied as a file
 if [ ! -f "${ROOT_DIR}/rclone.conf" ]; then
@@ -1310,25 +908,33 @@ fi
 
 log_success "rclone.conf copied successfully to ${ROOT_DIR}/"
 
+# Copy autoscan config
+if [ -f "$SCRIPT_DIR/config/autoscan/config.yml" ]; then
+    echo ""
+    log_operation "COPY" "autoscan config to ${ROOT_DIR}/config/autoscan-config/"
+    copy_file "$SCRIPT_DIR/config/autoscan/config.yml" "${ROOT_DIR}/config/autoscan-config/config.yml" "$INSTALL_UID:mediacenter" "644"
+    echo "✓ Autoscan configuration copied"
+fi
+
 # Download custom indexer definitions for Prowlarr
 echo ""
 echo "Downloading custom indexer definitions..."
 log_operation "MKDIR" "${ROOT_DIR}/config/prowlarr-config/Definitions/Custom"
-create_folder "${ROOT_DIR}/config/prowlarr-config/Definitions/Custom" "prowlarr:mediacenter" "755"
+create_folder "${ROOT_DIR}/config/prowlarr-config/Definitions/Custom" "$INSTALL_UID:mediacenter" "755"
 
 # Download Torrentio from official repository
 log_operation "DOWNLOAD" "Torrentio indexer definition from GitHub"
 download_file \
     "https://github.com/dreulavelle/Prowlarr-Indexers/raw/main/Custom/torrentio.yml" \
     "${ROOT_DIR}/config/prowlarr-config/Definitions/Custom/torrentio.yml" \
-    "prowlarr:mediacenter"
+    "$INSTALL_UID:mediacenter"
 echo "  ✓ Torrentio indexer definition downloaded"
 
 # Download Zilean from official repository
 download_file \
     "https://github.com/dreulavelle/Prowlarr-Indexers/raw/main/Custom/zilean.yml" \
     "${ROOT_DIR}/config/prowlarr-config/Definitions/Custom/zilean.yml" \
-    "prowlarr:mediacenter"
+    "$INSTALL_UID:mediacenter"
 echo "  ✓ Zilean indexer definition downloaded"
 
 echo "✓ Custom indexer definitions configured"
@@ -1336,7 +942,7 @@ echo "✓ Custom indexer definitions configured"
 # Configure Zurg with Real-Debrid token
 echo ""
 echo "Configuring Zurg with Real-Debrid token..."
-create_folder "${ROOT_DIR}/config/zurg-config" "rclone:mediacenter" "755"
+create_folder "${ROOT_DIR}/config/zurg-config" "$INSTALL_UID:mediacenter" "755"
 
 ZURG_CONFIG="# Zurg configuration version
 zurg: v1
@@ -1373,15 +979,15 @@ directories:
     filters:
       - regex: /.*/"
 
-create_file_from_content "${ROOT_DIR}/config/zurg-config/config.yml" "$ZURG_CONFIG" "rclone:mediacenter"
+create_file_from_content "${ROOT_DIR}/config/zurg-config/config.yml" "$ZURG_CONFIG" "$INSTALL_UID:mediacenter"
 echo "✓ Zurg configured with Real-Debrid token"
 
 # Configure Decypharr with Real-Debrid token
 echo ""
 echo "Configuring Decypharr with Real-Debrid token..."
-create_folder "${ROOT_DIR}/config/decypharr-config/cache" "decypharr:mediacenter" "755"
-create_folder "${ROOT_DIR}/config/decypharr-config/logs" "decypharr:mediacenter" "755"
-create_folder "${ROOT_DIR}/config/decypharr-config/rclone" "decypharr:mediacenter" "755"
+create_folder "${ROOT_DIR}/config/decypharr-config/cache" "$INSTALL_UID:mediacenter" "755"
+create_folder "${ROOT_DIR}/config/decypharr-config/logs" "$INSTALL_UID:mediacenter" "755"
+create_folder "${ROOT_DIR}/config/decypharr-config/rclone" "$INSTALL_UID:mediacenter" "755"
 
 # Create initial config.json
 DECYPHARR_CONFIG='{
@@ -1427,7 +1033,7 @@ DECYPHARR_CONFIG='{
     "vfs_read_ahead": "128k",
     "async_read": false,
     "transfers": 4,
-    "uid": '${DECYPHARR_UID}',
+    "uid": '${INSTALL_UID}',
     "gid": '${MEDIACENTER_GID}',
     "attr_timeout": "1s",
     "dir_cache_time": "5m",
@@ -1445,12 +1051,12 @@ DECYPHARR_CONFIG='{
   "use_auth": false
 }'
 
-create_file_from_content "${ROOT_DIR}/config/decypharr-config/config.json" "$DECYPHARR_CONFIG" "decypharr:mediacenter"
+create_file_from_content "${ROOT_DIR}/config/decypharr-config/config.json" "$DECYPHARR_CONFIG" "$INSTALL_UID:mediacenter"
 
 # Create empty auth.json and torrents.json
-create_file_from_content "${ROOT_DIR}/config/decypharr-config/auth.json" "{}" "decypharr:mediacenter"
-create_file_from_content "${ROOT_DIR}/config/decypharr-config/torrents.json" "{}" "decypharr:mediacenter"
-sudo chmod 644 ${ROOT_DIR}/config/decypharr-config/*.json
+create_file_from_content "${ROOT_DIR}/config/decypharr-config/auth.json" "{}" "$INSTALL_UID:mediacenter"
+create_file_from_content "${ROOT_DIR}/config/decypharr-config/torrents.json" "{}" "$INSTALL_UID:mediacenter"
+chmod 644 ${ROOT_DIR}/config/decypharr-config/*.json
 echo "✓ Decypharr configured with Real-Debrid token"
 
 # Mount healthcheck auto-repair system
@@ -1458,7 +1064,7 @@ echo ""
 echo "========================================="
 echo "Mount Healthcheck Auto-Repair System"
 echo "========================================="
-echo "This system monitors if containers (Radarr, Sonarr, Decypharr, Plex) can access"
+echo "This system monitors if containers (Radarr, Sonarr, Bazarr, Decypharr, Plex) can access"
 echo "the rclone mount and automatically restarts them if they lose access."
 echo ""
 
@@ -1550,6 +1156,7 @@ if [[ $autoconfig_choice =~ ^[Yy]$ ]]; then
 
     # Start all services using atomic function
     log_operation "DOCKER_COMPOSE" "Starting all services"
+    log_info "Debug: MEDIACENTER_GID is set to '${MEDIACENTER_GID}'"
     if ! run_docker_compose_up "$DOCKER_DIR"; then
         log_error "Check the output above for errors"
         exit 1
@@ -1567,7 +1174,8 @@ if [[ $autoconfig_choice =~ ^[Yy]$ ]]; then
         "prowlarr"
         "radarr"
         "sonarr"
-        "overseerr"
+        "bazarr"
+        "seerr"
         "plex"
         "zilean"
         "zilean-postgres"
@@ -1664,6 +1272,7 @@ if [[ $autoconfig_choice =~ ^[Yy]$ ]]; then
     fi
 
     wait_for_http_service "Radarr" "http://localhost:${RADARR_PORT}" 60 2
+    wait_for_http_service "Bazarr" "http://localhost:${BAZARR_PORT}" 60 2
     wait_for_http_service "Sonarr" "http://localhost:${SONARR_PORT}" 60 2
     wait_for_http_service "Prowlarr" "http://localhost:${PROWLARR_PORT}" 60 2
 
@@ -1755,7 +1364,7 @@ if [[ $autoconfig_choice =~ ^[Yy]$ ]]; then
             "configContract": "CardigannSettings",
             "tags": []
         }'
-        api_post_request "http://localhost:${PROWLARR_PORT}/api/v1/indexer" "$PROWLARR_API_KEY" "$TORRENTIO_JSON"
+        api_post_request "http://localhost:${PROWLARR_PORT}/api/v1/indexer" "$PRORENTIO_JSON"
         echo "  ✓ Indexer added: Torrentio"
 
         # Add Zilean indexer (disabled initially) using atomic function
@@ -1890,6 +1499,7 @@ if [[ $autoconfig_choice =~ ^[Yy]$ ]]; then
 # API Keys (auto-generated during setup)
 RADARR_API_KEY=$RADARR_API_KEY
 SONARR_API_KEY=$SONARR_API_KEY
+BAZARR_API_KEY=$SONARR_API_KEY
 PROWLARR_API_KEY=$PROWLARR_API_KEY"
         append_to_file "$DOCKER_DIR/.env.install" "$API_KEYS_CONTENT"
 
@@ -1920,16 +1530,16 @@ if [ "$INSTALL_HEALTHCHECK_FILES" = true ]; then
         create_file_from_content \
             "${ROOT_DIR}/data/realdebrid-zurg/torrents/.healthcheck_test.txt" \
             "HEALTHCHECK TEST FILE - DO NOT DELETE" \
-            "rclone:mediacenter"
+            "$INSTALL_UID:mediacenter"
 
         # Create symlink in media directory
         create_folder "${ROOT_DIR}/data/media/.healthcheck"
-        sudo ln -sf ${ROOT_DIR}/data/realdebrid-zurg/torrents/.healthcheck_test.txt ${ROOT_DIR}/data/media/.healthcheck/test_symlink.txt
+        ln -sf ${ROOT_DIR}/data/realdebrid-zurg/torrents/.healthcheck_test.txt ${ROOT_DIR}/data/media/.healthcheck/test_symlink.txt
 
         echo "✓ Healthcheck test file created"
     else
         echo "⚠ Warning: rclone mount not ready yet. Create test file manually later:"
-        echo "  echo 'HEALTHCHECK TEST FILE' | sudo tee ${ROOT_DIR}/data/realdebrid-zurg/torrents/.healthcheck_test.txt"
+        echo "  echo 'HEALTHCHECK TEST FILE' | tee ${ROOT_DIR}/data/realdebrid-zurg/torrents/.healthcheck_test.txt"
     fi
 fi
 
@@ -1953,8 +1563,9 @@ echo "  ✓ Recyclarr - Quality profiles and naming conventions from TRaSH Guide
 echo ""
 echo "SERVICES REQUIRING MANUAL CONFIGURATION:"
 echo "  • Plex - Add media libraries (/data/media/movies, /data/media/tv)"
-echo "  • Overseerr - Connect to Plex and Radarr/Sonarr (optional)"
+echo "  • Seerr - Connect to Plex and Radarr/Sonarr (optional)"
 echo "  • Prowlarr - Add more indexers if needed (optional)"
+echo "  • Bazarr - Configure languages profiles and providers"
 echo ""
 echo "IMPORTANT - ZILEAN INDEXER:"
 echo "  ⚠ Zilean may take 10-30 minutes to import DMM data on first run"
@@ -1969,13 +1580,15 @@ if [ "$TRAEFIK_ENABLED" = true ]; then
     echo "   • Prowlarr:  http://prowlarr.${DOMAIN_NAME}  (already configured!)"
     echo "   • Radarr:    http://radarr.${DOMAIN_NAME}    (already configured!)"
     echo "   • Sonarr:    http://sonarr.${DOMAIN_NAME}    (already configured!)"
-    echo "   • Overseerr: http://overseerr.${DOMAIN_NAME}"
+    echo "   • Seerr: http://seerr.${DOMAIN_NAME}"
+    echo "   • Bazarr:    http://bazarr.${DOMAIN_NAME}"
     echo "   • Plex:      http://${DOMAIN_NAME}:32400/web"
 else
     echo "   • Prowlarr:  http://${DOMAIN_NAME}:9696  (already configured!)"
     echo "   • Radarr:    http://${DOMAIN_NAME}:7878  (already configured!)"
     echo "   • Sonarr:    http://${DOMAIN_NAME}:8989  (already configured!)"
-    echo "   • Overseerr: http://${DOMAIN_NAME}:5055"
+    echo "   • Seerr: http://${DOMAIN_NAME}:5055"
+    echo "   • Bazarr:    http://${DOMAIN_NAME}:6767"
     echo "   • Plex:      http://${DOMAIN_NAME}:32400/web"
 fi
 echo ""
@@ -1986,15 +1599,16 @@ echo "   • Movies: /data/media/movies"
 echo "   • TV Shows: /data/media/tv"
 echo "   • YouTube: /data/media/youtube"
 echo ""
-echo "   OVERSEERR - Connect to Plex and Radarr/Sonarr:"
+echo "   SEERR - Connect to Plex and Radarr/Sonarr:"
 echo "   • Sign in with Plex account"
 echo "   • Add Radarr and Sonarr with their API keys (see below)"
 echo "   • Configure quality profiles and root folders"
 echo "   • Detailed guide: docker/POST-INSTALL.md"
 echo ""
-echo "   API KEYS FOR OVERSEERR CONFIGURATION:"
+echo "   API KEYS FOR SEERR CONFIGURATION:"
 echo "   • Radarr API Key: ${RADARR_API_KEY}"
 echo "   • Sonarr API Key: ${SONARR_API_KEY}"
+echo "   • Bazarr API Key: ${BAZARR_API_KEY}"
 echo "   • Prowlarr API Key: ${PROWLARR_API_KEY}"
 echo ""
 echo "   PINCHFLAT - Configure YouTube downloads (optional)"
