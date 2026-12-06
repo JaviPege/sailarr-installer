@@ -48,7 +48,7 @@ The stack includes these services, configured based on your selections:
 - **[Radarr](https://radarr.video/)** - Movie management and automation
 - **[Sonarr](https://sonarr.tv/)** - TV series management and automation
 - **[Prowlarr](https://prowlarr.com/)** - Indexer management for all *Arrs
-- **[Zurg](https://github.com/debridmediamanager/zurg-testing)** - Real-Debrid WebDAV server
+- **[Zurg](https://zurg.debridmediamanager.com/)** - Real-Debrid WebDAV server
 - **[Rclone](https://github.com/rclone/rclone)** - Mounts Zurg as local filesystem
 - **[Zilean](https://github.com/iPromKnight/zilean)** - Debrid Media Manager indexer
 - **[PostgreSQL](https://www.postgresql.org/)** - Database for Zilean
